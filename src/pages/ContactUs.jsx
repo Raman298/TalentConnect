@@ -1,62 +1,85 @@
 import { useState } from 'react';
+import emailjs from '@emailjs/browser';
 
 const ContactUs = () => {
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [messageBox, setMessageBox] = useState({ show: false, type: '', text: '' });
+
+  const emailJsConfig = {
+    serviceId: import.meta.env.VITE_EMAILJS_SERVICE_ID,
+    templateId: import.meta.env.VITE_EMAILJS_TEMPLATE_ID,
+    publicKey: import.meta.env.VITE_EMAILJS_PUBLIC_KEY,
+    ownerEmail: import.meta.env.VITE_CONTACT_OWNER_EMAIL || 'pranjal.kwatra@gmail.com'
+  };
+
+  const clearMessageAfterDelay = (delay) => {
+    window.setTimeout(() => {
+      setMessageBox({ show: false, type: '', text: '' });
+    }, delay);
+  };
+
+  const isEmailJsConfigured = Object.values(emailJsConfig).every(Boolean);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     const form = e.target;
-    const submitBtn = e.target.querySelector('.submit-btn');
-    
-    // Disable button and show loading
-    if (submitBtn) {
-      submitBtn.disabled = true;
-      submitBtn.innerHTML = '<span class="spinner"></span> Sending...';
+
+    if (!isEmailJsConfigured) {
+      setMessageBox({
+        show: true,
+        type: 'error',
+        text: 'Contact form is not configured yet. Add your EmailJS service, template, public key, and owner email to the Vite environment variables.'
+      });
+      clearMessageAfterDelay(7000);
+      return;
     }
-    
+
+    setIsSubmitting(true);
+
     try {
       const formData = new FormData(form);
-      
-      const response = await fetch('https://api.web3forms.com/submit', {
-        method: 'POST',
-        body: formData
-      });
 
-      const result = await response.json();
+      const templateParams = {
+        from_name: formData.get('name'),
+        from_email: formData.get('email'),
+        reply_to: formData.get('email'),
+        subject: formData.get('user_subject'),
+        message: formData.get('message'),
+        to_email: emailJsConfig.ownerEmail,
+        website_name: 'TalentConnect'
+      };
 
-      if (result.success) {
+      const result = await emailjs.send(
+        emailJsConfig.serviceId,
+        emailJsConfig.templateId,
+        templateParams,
+        {
+          publicKey: emailJsConfig.publicKey
+        }
+      );
+
+      if (result.status === 200) {
         setMessageBox({
           show: true,
           type: 'success',
           text: 'Thank you for your message! We\'ll get back to you within 24 hours.'
         });
         form.reset();
-        
-        // Auto-hide after 5 seconds
-        setTimeout(() => {
-          setMessageBox({ show: false, type: '', text: '' });
-        }, 5000);
+        clearMessageAfterDelay(5000);
       } else {
         throw new Error('Failed to send message');
       }
-      
     } catch (error) {
       console.error('Contact form error:', error);
+      const errorDetails = error?.text || error?.message || 'Unknown EmailJS error';
       setMessageBox({
         show: true,
         type: 'error',
-        text: 'Failed to send message. Please try again or email us directly at pranjal.kwatra@gmail.com'
+        text: `Failed to send message (${errorDetails}). Please try again or email us directly at ${emailJsConfig.ownerEmail}`
       });
-      
-      // Auto-hide after 7 seconds
-      setTimeout(() => {
-        setMessageBox({ show: false, type: '', text: '' });
-      }, 7000);
+      clearMessageAfterDelay(7000);
     } finally {
-      if (submitBtn) {
-        submitBtn.disabled = false;
-        submitBtn.innerHTML = 'Send Message';
-      }
+      setIsSubmitting(false);
     }
   };
 
@@ -158,10 +181,6 @@ const ContactUs = () => {
           )}
           
           <form onSubmit={handleSubmit} className="contact-form">
-            <input type="hidden" name="access_key" value="48caca13-e946-478d-9acf-ae70cb24ee1d" />
-            <input type="hidden" name="subject" value="New Contact Form Submission from TalentConnect" />
-            <input type="hidden" name="redirect" value="false" />
-            
             <div className="form-group">
               <label htmlFor="name">Full Name</label>
               <input
@@ -205,8 +224,15 @@ const ContactUs = () => {
               />
             </div>
             
-            <button type="submit" className="submit-btn">
-              Send Message
+            <button type="submit" className="submit-btn" disabled={isSubmitting}>
+              {isSubmitting ? (
+                <>
+                  <span className="spinner"></span>
+                  Sending...
+                </>
+              ) : (
+                'Send Message'
+              )}
             </button>
           </form>
         </div>
